@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>DevicePulse — System Inspector</title>
+  <style>
+    :root {
+      --bg: #070d19;
+      --card: rgba(16, 28, 48, 0.92);
+      --border: rgba(56, 189, 248, 0.25);
+      --cyan: #38bdf8;
+      --green: #34d399;
+      --gold: #fbbf24;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 16px 14px 28px;
+      background: radial-gradient(circle at top, #0f2442, var(--bg) 60%);
+      color: var(--text);
+      font-family: "Segoe UI", "Roboto", system-ui, sans-serif;
+      min-height: 100vh;
+    }
+    .hero {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(52, 211, 153, 0.14));
+      border: 1px solid rgba(103, 232, 249, 0.45);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .hero-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      color: #67e8f9;
+      background: rgba(14, 165, 233, 0.2);
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .hero h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      line-height: 1.2;
+      color: #ffffff;
+    }
+    .hero-sub {
+      font-size: 13px;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .btn {
+      flex: 1;
+      padding: 11px 12px;
+      border: none;
+      border-bottom: 3px solid #0369a1;
+      border-radius: 12px;
+      background: linear-gradient(180deg, #38bdf8, #0284c7);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn.secondary {
+      background: linear-gradient(180deg, #34d399, #059669);
+      border-bottom-color: #047857;
+      color: #032214;
+    }
+    .section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .section-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--cyan);
+      margin: 0 0 8px;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+      font-size: 13px;
+    }
+    .row:last-child { border-bottom: none; }
+    .k { color: var(--muted); }
+    .v { font-weight: 700; text-align: right; color: #f8fafc; word-break: break-word; }
+    .v.good { color: var(--green); }
+    .v.warn { color: var(--gold); }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #059669;
+      color: #ffffff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 800;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <span class="hero-tag">Android System Inspector</span>
+    <h1 id="device-title">Определение устройства...</h1>
+    <div class="hero-sub" id="device-sub">Чтение параметров ядра и железа</div>
+  </div>
+
+  <div class="actions">
+    <button class="btn" id="btn-refresh">Обновить</button>
+    <button class="btn secondary" id="btn-copy">Копировать отчёт</button>
+  </div>
+
+  <div id="sections"></div>
+  <div class="toast" id="toast">Скопировано в буфер!</div>
+
+  <script>
+    let lastPayload = {};
+
+    function row(k, v, cls = "") {
+      return `<div class="row"><span class="k">${k}</span><span class="v ${cls}">${v}</span></div>`;
+    }
+
+    function render() {
+      let data;
+      try {
+        const raw = window.AndroidSystem ? window.AndroidSystem.getDeviceJson() : "{}";
+        data = JSON.parse(raw);
+      } catch (e) {
+        data = { title: "Web Preview", error: String(e) };
+      }
+      lastPayload = data;
+
+      document.getElementById("device-title").textContent = data.title || "Неизвестное устройство";
+      document.getElementById("device-sub").textContent =
+        `Android ${data.androidVersion || "?"} (API ${data.sdkInt || "?"}) · ${data.ramTotalGb || "?"} GB RAM · ${data.storageTotalGb || "?"} GB ROM`;
+
+      const html = `
+        <div class="section">
+          <div class="section-title">Устройство</div>
+          ${row("Производитель", data.manufacturer || "—")}
+          ${row("Бренд / Модель", `${data.brand || "—"} / ${data.model || "—"}`)}
+          ${row("Кодовое имя (Device)", data.device || "—")}
+          ${row("Продукт / Плата", `${data.product || "—"} / ${data.board || "—"}`)}
+          ${row("Чипсет (SoC / HW)", `${data.soc || "—"} (${data.hardware || "—"})`, "good")}
+        </div>
+
+        <div class="section">
+          <div class="section-title">Система и Процессор</div>
+          ${row("Версия Android", `Android ${data.androidVersion || "?"} (SDK ${data.sdkInt || "?"})`)}
+          ${row("Патч безопасности", data.securityPatch || "—")}
+          ${row("Сборка (Build ID)", data.buildId || "—")}
+          ${row("Ядра CPU", `${data.cpuCores || "?"} ядер`, "good")}
+          ${row("Архитектура ABI", data.abis || "—")}
+          ${row("Время работы (Uptime)", `${data.uptimeMin ?? 0} мин`)}
+        </div>
+
+        <div class="section">
+          <div class="section-title">Память и Экран</div>
+          ${row("ОЗУ (RAM)", `${data.ramAvailGb ?? "?"} / ${data.ramTotalGb ?? "?"} GB свободно`, data.lowMemory ? "warn" : "good")}
+          ${row("Встроенная память", `${data.storageAvailGb ?? "?"} / ${data.storageTotalGb ?? "?"} GB свободно`)}
+          ${row("Экран", `${data.screenWidth || "?"} × ${data.screenHeight || "?"} px (${data.dpi || "?"} dpi)`)}
+        </div>
+
+        <div class="section">
+          <div class="section-title">Батарея и Сеть</div>
+          ${row("Заряд батареи", `${data.batteryPct ?? "?"}% ${data.charging ? "(Заряжается)" : ""}`, (data.batteryPct || 0) > 25 ? "good" : "warn")}
+          ${row("Температура / Напряжение", `${data.batteryTempC ?? "?"} °C · ${data.batteryVoltMv ?? "?"} mV`)}
+          ${row("Сеть", data.network || "—")}
+          ${row("Локаль", data.locale || "—")}
+        </div>
+      `;
+      document.getElementById("sections").innerHTML = html;
+    }
+
+    document.getElementById("btn-refresh").addEventListener("click", render);
+    document.getElementById("btn-copy").addEventListener("click", async () => {
+      const text = JSON.stringify(lastPayload, null, 2);
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      const toast = document.getElementById("toast");
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 1600);
+    });
+
+    render();
+  </script>
+</body>
+</html>

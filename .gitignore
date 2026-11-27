@@ -1,0 +1,6 @@
+.gradle/
+app/build/
+apk/
+*.iml
+.idea/
+local.properties
