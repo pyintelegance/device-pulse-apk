@@ -29,7 +29,7 @@
       border: 1px solid rgba(103, 232, 249, 0.45);
       border-radius: 18px;
       padding: 16px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     }
     .hero-tag {
@@ -44,33 +44,24 @@
       border-radius: 999px;
       margin-bottom: 8px;
     }
-    .hero h1 {
-      margin: 0 0 6px;
-      font-size: 22px;
-      line-height: 1.2;
-      color: #ffffff;
-    }
-    .hero-sub {
-      font-size: 13px;
-      color: #cbd5e1;
-      font-weight: 600;
-    }
-    .actions {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
+    .hero h1 { margin: 0 0 6px; font-size: 22px; line-height: 1.2; color: #ffffff; }
+    .hero-sub { font-size: 13px; color: #cbd5e1; font-weight: 600; }
+    .actions { display: flex; gap: 8px; margin-bottom: 14px; }
     .btn {
       flex: 1;
-      padding: 11px 12px;
+      padding: 10px 8px;
       border: none;
       border-bottom: 3px solid #0369a1;
       border-radius: 12px;
       background: linear-gradient(180deg, #38bdf8, #0284c7);
       color: #ffffff;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 800;
       cursor: pointer;
+    }
+    .btn.live-on {
+      background: linear-gradient(180deg, #f59e0b, #d97706);
+      border-bottom-color: #92400e;
     }
     .btn.secondary {
       background: linear-gradient(180deg, #34d399, #059669);
@@ -99,10 +90,10 @@
       gap: 10px;
       padding: 6px 0;
       border-bottom: 1px solid rgba(148, 163, 184, 0.12);
-      font-size: 13px;
+      font-size: 12.5px;
     }
     .row:last-child { border-bottom: none; }
-    .k { color: var(--muted); }
+    .k { color: var(--muted); flex-shrink: 0; }
     .v { font-weight: 700; text-align: right; color: #f8fafc; word-break: break-word; }
     .v.good { color: var(--green); }
     .v.warn { color: var(--gold); }
@@ -126,14 +117,15 @@
 </head>
 <body>
   <div class="hero">
-    <span class="hero-tag">Android System Inspector</span>
+    <span class="hero-tag">Android System Inspector v2</span>
     <h1 id="device-title">Определение устройства...</h1>
     <div class="hero-sub" id="device-sub">Чтение параметров ядра и железа</div>
   </div>
 
   <div class="actions">
     <button class="btn" id="btn-refresh">Обновить</button>
-    <button class="btn secondary" id="btn-copy">Копировать отчёт</button>
+    <button class="btn" id="btn-live">Авто: ВЫКЛ</button>
+    <button class="btn secondary" id="btn-copy">Копировать</button>
   </div>
 
   <div id="sections"></div>
@@ -141,6 +133,23 @@
 
   <script>
     let lastPayload = {};
+    let liveTimer = null;
+
+    function detectGpuInfo() {
+      try {
+        const canvas = document.createElement("canvas");
+        const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+        if (!gl) return "WebGL недоступен";
+        const ext = gl.getExtension("WEBGL_debug_renderer_info");
+        if (ext) {
+          return gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || gl.getParameter(gl.RENDERER);
+        }
+        return gl.getParameter(gl.RENDERER) || "Unknown GPU";
+      } catch {
+        return "Unknown GPU";
+      }
+    }
+    const gpuRenderer = detectGpuInfo();
 
     function row(k, v, cls = "") {
       return `<div class="row"><span class="k">${k}</span><span class="v ${cls}">${v}</span></div>`;
@@ -154,44 +163,59 @@
       } catch (e) {
         data = { title: "Web Preview", error: String(e) };
       }
+      data.gpu = gpuRenderer;
       lastPayload = data;
 
       document.getElementById("device-title").textContent = data.title || "Неизвестное устройство";
       document.getElementById("device-sub").textContent =
         `Android ${data.androidVersion || "?"} (API ${data.sdkInt || "?"}) · ${data.ramTotalGb || "?"} GB RAM · ${data.storageTotalGb || "?"} GB ROM`;
 
+      const cams = Array.isArray(data.cameras) && data.cameras.length > 0
+        ? data.cameras.map((c, i) => row(`Камера ${i + 1}`, c)).join("")
+        : row("Камеры", "Не обнаружены");
+
       const html = `
         <div class="section">
-          <div class="section-title">Устройство</div>
-          ${row("Производитель", data.manufacturer || "—")}
-          ${row("Бренд / Модель", `${data.brand || "—"} / ${data.model || "—"}`)}
-          ${row("Кодовое имя (Device)", data.device || "—")}
-          ${row("Продукт / Плата", `${data.product || "—"} / ${data.board || "—"}`)}
-          ${row("Чипсет (SoC / HW)", `${data.soc || "—"} (${data.hardware || "—"})`, "good")}
+          <div class="section-title">Устройство и Графика</div>
+          ${row("Производитель / Бренд", `${data.manufacturer || "—"} / ${data.brand || "—"}`)}
+          ${row("Модель / Device", `${data.model || "—"} (${data.device || "—"})`)}
+          ${row("Чипсет (SoC)", `${data.soc || "—"} (${data.hardware || "—"})`, "good")}
+          ${row("GPU (Рендерер)", gpuRenderer, "good")}
+          ${row("Плата / Продукт", `${data.board || "—"} / ${data.product || "—"}`)}
         </div>
 
         <div class="section">
-          <div class="section-title">Система и Процессор</div>
-          ${row("Версия Android", `Android ${data.androidVersion || "?"} (SDK ${data.sdkInt || "?"})`)}
-          ${row("Патч безопасности", data.securityPatch || "—")}
-          ${row("Сборка (Build ID)", data.buildId || "—")}
-          ${row("Ядра CPU", `${data.cpuCores || "?"} ядер`, "good")}
-          ${row("Архитектура ABI", data.abis || "—")}
-          ${row("Время работы (Uptime)", `${data.uptimeMin ?? 0} мин`)}
-        </div>
-
-        <div class="section">
-          <div class="section-title">Память и Экран</div>
+          <div class="section-title">Процессор, Система и Память</div>
+          ${row("ОС / Патч", `Android ${data.androidVersion || "?"} (SDK ${data.sdkInt || "?"}) · ${data.securityPatch || "—"}`)}
+          ${row("Сборка", data.buildId || "—")}
+          ${row("Ядра / ABI", `${data.cpuCores || "?"} ядер · ${data.abis || "—"}`)}
+          ${row("Частоты CPU", data.cpuFreqs || "—")}
           ${row("ОЗУ (RAM)", `${data.ramAvailGb ?? "?"} / ${data.ramTotalGb ?? "?"} GB свободно`, data.lowMemory ? "warn" : "good")}
-          ${row("Встроенная память", `${data.storageAvailGb ?? "?"} / ${data.storageTotalGb ?? "?"} GB свободно`)}
-          ${row("Экран", `${data.screenWidth || "?"} × ${data.screenHeight || "?"} px (${data.dpi || "?"} dpi)`)}
+          ${row("Память (ROM)", `${data.storageAvailGb ?? "?"} / ${data.storageTotalGb ?? "?"} GB свободно`)}
+          ${row("Экран / Uptime", `${data.screenWidth || "?"}×${data.screenHeight || "?"} (${data.dpi || "?"} dpi) · ${data.uptimeMin ?? 0} мин`)}
+        </div>
+
+        <div class="section">
+          <div class="section-title">Датчики (Живые)</div>
+          ${row("Всего датчиков в телефоне", `${data.sensorCount ?? "?"} шт.`, "good")}
+          ${row("Освещённость", data.lux || "—")}
+          ${row("Акселерометр (X, Y, Z)", data.accel || "—")}
+        </div>
+
+        <div class="section">
+          <div class="section-title">Камеры и Аудио</div>
+          ${cams}
+          ${row("Громкость медиа", `${data.mediaVolPct ?? "?"}%`)}
+          ${row("Выход звука", data.audioOut || "—")}
         </div>
 
         <div class="section">
           <div class="section-title">Батарея и Сеть</div>
-          ${row("Заряд батареи", `${data.batteryPct ?? "?"}% ${data.charging ? "(Заряжается)" : ""}`, (data.batteryPct || 0) > 25 ? "good" : "warn")}
-          ${row("Температура / Напряжение", `${data.batteryTempC ?? "?"} °C · ${data.batteryVoltMv ?? "?"} mV`)}
-          ${row("Сеть", data.network || "—")}
+          ${row("Заряд", `${data.batteryPct ?? "?"}% ${data.charging ? "(Заряжается)" : ""}`, (data.batteryPct || 0) > 25 ? "good" : "warn")}
+          ${row("Температура / Вольтаж", `${data.batteryTempC ?? "?"} °C · ${data.batteryVoltMv ?? "?"} mV`)}
+          ${row("Сеть / Скорость", `${data.network || "—"}${data.downMbps ? ` (~${data.downMbps} Mbps)` : ""}`, "good")}
+          ${row("Интерфейс / Локальный IP", `${data.iface || "—"} · ${data.localIps || "—"}`)}
+          ${row("DNS-серверы", data.dns || "—")}
           ${row("Локаль", data.locale || "—")}
         </div>
       `;
@@ -199,6 +223,20 @@
     }
 
     document.getElementById("btn-refresh").addEventListener("click", render);
+    document.getElementById("btn-live").addEventListener("click", (e) => {
+      const btn = e.currentTarget;
+      if (liveTimer) {
+        clearInterval(liveTimer);
+        liveTimer = null;
+        btn.classList.remove("live-on");
+        btn.textContent = "Авто: ВЫКЛ";
+      } else {
+        liveTimer = setInterval(render, 1500);
+        btn.classList.add("live-on");
+        btn.textContent = "Авто: ВКЛ (1.5с)";
+        render();
+      }
+    });
     document.getElementById("btn-copy").addEventListener("click", async () => {
       const text = JSON.stringify(lastPayload, null, 2);
       try {
